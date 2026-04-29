@@ -1,0 +1,677 @@
+token git
+
+CREAR EL BAKEND documentacion Paso a Paso
+
+mkdir backend
+cd backend
+npm init -y
+npm install express cors pg dotenv //instale pg admin ver pg.txt
+npm install nodemon
+
+bakend
+
+servidor.js
+package.json
+src
+	app.js
+	routes-------->producto.routes.js
+	controllers--->producto.controller.js
+	services------>producto.service.js
+	repositories-->producto.repository.js
+	config-------->database.js
+	models-------->producto.model.js
+	
+
+******************
+config/database.js
+******************
+// Importa la clase Pool desde el módulo 'pg' (node-postgres)
+// Pool administra un conjunto de conexiones a la base de datos
+
+const { Pool } = require('pg');
+
+// Crea una nueva instancia del pool de conexiones con la configuración
+const pool = new Pool({
+        // Usuario de PostgreSQL que hará la conexión
+      // Dirección del servidor DB (localhost = misma máquina)
+    // Nombre de la base de datos a la que conectarse
+  
+    // Puerto por defecto de PostgreSQL
+});
+
+// Intenta establecer una conexión de prueba con la base de datos
+pool.connect()
+  // Si la conexión es exitosa, muestra mensaje de éxito con emoji verde
+
+  .then(() => console.log("✅ Conectado a PostgreSQL"))
+
+  // Si hay error, muestra mensaje de error con emoji rojo y el error
+
+  .catch(err => console.error("❌ Error conexión DB:", err));
+
+// Exporta el pool para que pueda ser usado en otros archivos del proyecto
+module.exports = pool;
+	
+*******************
+producto.model.js
+*******************
+// Define una clase llamada Producto (molde para crear objetos producto)
+class Producto {
+  
+  // Constructor: se ejecuta al crear una nueva instancia (new Producto(...))
+  // Recibe un objeto con las propiedades id, nombre, precio, imagen (destructuring)
+  constructor({ id, nombre, precio, imagen }) {
+    
+    // Asigna el id recibido a la propiedad de instancia this.id
+    this.id = id;
+    
+    // Asigna el nombre recibido a this.nombre
+    this.nombre = nombre;
+    
+    // Asigna el precio recibido a this.precio
+    this.precio = precio;
+    
+    // Asigna la imagen recibida a this.imagen
+    this.imagen = imagen;
+  }
+
+  // Método para validar que los datos del producto sean correctos
+  validar() {
+    
+    // Verifica si el nombre está vacío, es nulo, undefined o solo espacios
+    if (!this.nombre || this.nombre.trim() === "") {
+      // Lanza un error que detiene la ejecución y muestra el mensaje
+      throw new Error("El nombre es obligatorio");
+    }
+
+    // Verifica si el precio no es un número o es menor o igual a 0
+    if (typeof this.precio !== "number" || this.precio <= 0) {
+      // Lanza un error si el precio es inválido
+      throw new Error("El precio debe ser mayor a 0");
+    }
+    
+    // Si pasa ambas validaciones, el método termina sin lanzar error
+    // (implícitamente retorna undefined, indicando que todo está bien)
+  }
+}
+
+// Exporta la clase Producto para que pueda ser usada en otros archivos
+module.exports = Producto;
+
+EJEMPLO DE USO DESDE POSTMAN
+
+// Crear un producto válido
+const producto1 = new Producto({
+  id: 1,
+  nombre: "Laptop",
+  precio: 999.99,
+  imagen: "laptop.jpg"
+});
+producto1.validar(); // No lanza error
+
+// Crear un producto inválido
+const producto2 = new Producto({
+  id: 2,
+  nombre: "",  // nombre vacío
+  precio: -5   // precio negativo
+});
+producto2.validar(); // Lanza Error: "El nombre es obligatorio"
+
+****************************
+services/producto.service.js
+****************************
+
+// Importa la conexión a la base de datos desde el archivo config/database.js
+// db es el pool de conexiones configurado anteriormente
+
+const db = require('../config/database');
+
+// ==================== OBTENER TODOS LOS PRODUCTOS ====================
+// Función asíncrona que obtiene todos los productos de la tabla
+const getAll = async () => {
+  // Ejecuta consulta SQL: selecciona todos los campos de productos
+  // ORDER BY id DESC ordena del más reciente (ID más alto) al más antiguo
+  const result = await db.query('SELECT * FROM productos ORDER BY id DESC');
+  
+  // result.rows contiene el arreglo con todos los productos encontrados
+  // Retorna dicho arreglo (vacío si no hay productos)
+  return result.rows;
+};
+
+// ==================== OBTENER PRODUCTO POR ID ====================
+// Función asíncrona que busca un producto específico por su ID
+const getById = async (id) => {
+  // $1 es un parámetro seguro (previene inyección SQL)
+  // Se reemplaza por el valor del segundo argumento [id]
+
+  const result = await db.query('SELECT * FROM productos WHERE id = $1', [id]);
+  
+  // result.rows[0] retorna el primer (y único) producto encontrado
+  // Si no existe, retorna undefined
+
+  return result.rows[0];
+};
+
+// ==================== CREAR NUEVO PRODUCTO ====================
+// Función asíncrona que inserta un nuevo producto en la base de datos
+const create = async (producto) => {
+  // Desestructura el objeto producto para obtener sus propiedades
+  const { nombre, precio, imagen } = producto;
+
+  // Ejecuta consulta INSERT con valores parametrizados ($1, $2, $3)
+  // RETURNING * devuelve el producto recién creado con su ID generado
+  const result = await db.query(
+    'INSERT INTO productos (nombre, precio, imagen) VALUES ($1, $2, $3) RETURNING *',
+    [nombre, precio, imagen]  // Los valores reemplazan a $1, $2, $3 respectivamente
+  );
+
+  // Retorna el objeto del producto creado (incluyendo el ID autogenerado)
+  return result.rows[0];
+};
+
+// ==================== ACTUALIZAR PRODUCTO ====================
+// Función asíncrona que actualiza un producto existente
+const update = async (id, producto) => {
+  // Desestructura el objeto producto con los nuevos datos
+  const { nombre, precio, imagen } = producto;
+
+  // Ejecuta consulta UPDATE con parámetros
+  // Los $1, $2, $3 corresponden a nombre, precio, imagen
+  // $4 corresponde al id del producto a actualizar
+  const result = await db.query(
+    `UPDATE productos 
+     SET nombre = $1, precio = $2, imagen = $3
+     WHERE id = $4
+     RETURNING *`,  // Devuelve el producto actualizado
+    [nombre, precio, imagen, id]
+  );
+
+  // Retorna el producto con los datos actualizados
+  // Si el ID no existe, retorna undefined
+  return result.rows[0];
+};
+
+// ==================== ELIMINAR PRODUCTO ====================
+// Función asíncrona que elimina un producto de la base de datos
+const remove = async (id) => {
+  // Ejecuta consulta DELETE para eliminar el producto con el ID especificado
+  // $1 se reemplaza por el valor de id
+  await db.query('DELETE FROM productos WHERE id = $1', [id]);
+  
+  // No retorna nada (undefined)
+  // Nota: No verifica si el producto existía o no
+};
+
+// ==================== EXPORTAR FUNCIONES ====================
+// Exporta un objeto con todas las funciones CRUD
+// Así pueden ser importadas y usadas en otros archivos
+module.exports = { getAll, getById, create, update, remove };
+```
+
+Resumen de operaciones CRUD:
+- GET → `getAll()` - Obtiene todos los productos
+- GET → `getById(id)` - Obtiene un producto específico
+- POST → `create(producto)` - Crea un nuevo producto
+- PUT/PATCH → `update(id, producto)` - Actualiza un producto existente
+- DELETE → `remove(id)` - Elimina un producto
+
+Nota de seguridad:Todas las consultas usan parámetros ($1, $2, etc.), lo que protege contra **inyección SQL**.
+
+**********************************
+controllers/producto.controller.js
+**********************************
+Aquí tienes el comentario línea por línea del código:
+
+```javascript
+// Importa el servicio de productos (capa de lógica de negocio)
+// El servicio contiene las operaciones como obtener, crear, actualizar, eliminar
+const service = require('../services/producto.service');
+
+// ==================== OBTENER TODOS LOS PRODUCTOS ====================
+// Controlador para GET /productos
+// req: objeto de solicitud (request) - contiene datos de la petición HTTP
+// res: objeto de respuesta (response) - se usa para enviar respuesta al cliente
+// next: función para pasar errores al middleware de manejo de errores
+const getProductos = async (req, res, next) => {
+  try {
+    // Llama al servicio para obtener todos los productos desde la base de datos
+    const productos = await service.obtenerProductos();
+    
+    // Envía respuesta JSON con los productos (código HTTP 200 por defecto)
+    res.json(productos);
+  } catch (error) {
+    // Si hay error, lo pasa al middleware de errores de Express
+    next(error);
+  }
+};
+
+// ==================== OBTENER PRODUCTO POR ID ====================
+// Controlador para GET /productos/:id
+const getProducto = async (req, res, next) => {
+  try {
+    // Obtiene el id desde los parámetros de la URL (ej: /productos/5)
+    // req.params.id contiene el valor de :id en la ruta
+    const producto = await service.obtenerProductoPorId(req.params.id);
+    
+    // Envía el producto encontrado como respuesta JSON
+    res.json(producto);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ==================== CREAR NUEVO PRODUCTO ====================
+// Controlador para POST /productos
+const postProducto = async (req, res, next) => {
+  try {
+    // Obtiene los datos del producto desde el cuerpo de la petición (body)
+    // El cliente envía JSON con nombre, precio, imagen: {"nombre": "Laptop", "precio": 999}
+    const nuevo = await service.crearProducto(req.body);
+    
+    // Envía respuesta con código 201 (Created - Recurso creado exitosamente)
+    // Retorna el producto creado (con su ID generado)
+    res.status(201).json(nuevo);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ==================== ACTUALIZAR PRODUCTO ====================
+// Controlador para PUT /productos/:id
+const putProducto = async (req, res, next) => {
+  try {
+    // Obtiene el ID desde la URL y los nuevos datos desde el body
+    const actualizado = await service.actualizarProducto(req.params.id, req.body);
+    
+    // Envía el producto actualizado como respuesta
+    res.json(actualizado);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ==================== ELIMINAR PRODUCTO ====================
+// Controlador para DELETE /productos/:id
+const deleteProducto = async (req, res, next) => {
+  try {
+    // Llama al servicio para eliminar el producto con el ID especificado
+    await service.eliminarProducto(req.params.id);
+    
+    // No retorna el producto eliminado, solo un mensaje de éxito
+    // Código HTTP 200 por defecto
+    res.json({ mensaje: "Producto eliminado" });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ==================== EXPORTAR CONTROLADORES ====================
+// Exporta todas las funciones para ser usadas en las rutas de Express
+// Cada función corresponde a una operación CRUD específica
+module.exports = {
+  getProductos,    // GET - Listar todos
+  getProducto,     // GET - Obtener uno
+  postProducto,    // POST - Crear
+  putProducto,     // PUT - Actualizar
+  deleteProducto   // DELETE - Eliminar
+};
+
+
+Flujo de datos en una petición típica:
+
+1. POST /productos (Crear):
+   - Cliente envía: `{"nombre": "Mouse", "precio": 25}`
+   - `req.body` contiene los datos
+   - Controlador llama a `service.crearProducto(req.body)`
+   - Responde con código 201 y el producto creado
+
+2. GET /productos/1 (Obtener uno):
+   - `req.params.id` vale `"1"`
+   - Controlador llama a `service.obtenerProductoPorId("1")`
+   - Responde con el producto encontrado
+
+Responsabilidades del Controlador:
+
+Recibir peticiones HTTP
+Extraer datos (params, body, query)
+Llamar al servicio correspondiente
+Enviar respuestas JSON
+Manejar errores con `next(error)`
+NO debe tener lógica de negocio
+NO debe acceder directamente a la base de datos
+
+Códigos de estado HTTP usados:
+- `200 OK` - Respuesta exitosa (GET, PUT, DELETE)
+- `201 Created` - Recurso creado exitosamente (POST)
+
+*********************************************************
+*********************************************************
+routes/producto.routes.js
+*********************************************************
+*********************************************************
+// ==================== IMPORTAR DEPENDENCIAS ====================
+// Importa el módulo Express (framework web para Node.js)
+const express = require('express');
+
+// Crea un objeto Router de Express
+// El Router permite agrupar rutas relacionadas y montarlas en la aplicación principal
+// Es como un "mini-aplicación" manejadora de rutas
+
+const router = express.Router();
+
+// Importa el controlador de productos
+// El controlador contiene las funciones que se ejecutarán cuando llegue cada petición
+
+const controller = require('../controllers/producto.controller');
+
+// ==================== DEFINIR RUTAS ====================
+
+// Ruta para OBTENER todos los productos
+// Método HTTP: GET
+// URL: /productos (Ej: http://localhost:3000/productos)
+// Función: controller.getProductos - Lista todos los productos
+
+router.get('/productos', controller.getProductos);
+
+// Ruta para OBTENER un producto específico
+// Método HTTP: GET
+// URL: /productos/:id (Ej: http://localhost:3000/productos/5)
+// :id es un parámetro variable (parámetro de ruta)
+// Función: controller.getProducto - Obtiene producto con ID específico
+
+router.get('/productos/:id', controller.getProducto);
+
+// Ruta para CREAR un nuevo producto
+// Método HTTP: POST
+// URL: /productos (Ej: http://localhost:3000/productos)
+// Cuerpo de la petición (body) debe contener: nombre, precio, imagen
+// Función: controller.postProducto - Inserta nuevo producto en DB
+
+router.post('/productos', controller.postProducto);
+
+// Ruta para ACTUALIZAR un producto existente
+// Método HTTP: PUT
+// URL: /productos/:id (Ej: http://localhost:3000/productos/5)
+// :id especifica qué producto actualizar
+// Cuerpo de la petición (body) con los nuevos datos
+// Función: controller.putProducto - Actualiza el producto
+
+router.put('/productos/:id', controller.putProducto);
+
+// Ruta para ELIMINAR un producto
+// Método HTTP: DELETE
+// URL: /productos/:id (Ej: http://localhost:3000/productos/5)
+// :id especifica qué producto eliminar
+// Función: controller.deleteProducto - Elimina el producto de la DB
+
+router.delete('/productos/:id', controller.deleteProducto);
+
+// ==================== EXPORTAR ROUTER ====================
+// Exporta el router para que pueda ser usado en el archivo principal (app.js o server.js)
+// En el archivo principal se montaría con: app.use('/', router)
+// O con un prefijo: app.use('/api', router) - las rutas quedarían /api/productos
+module.exports = router;
+
+
+Ejemplo de cómo se usaría en el archivo principal:
+
+// app.js o server.js
+const express = require('express');
+const app = express();
+const productoRoutes = require('./routes/producto.routes');
+
+// Middleware para parsear JSON
+app.use(express.json());
+
+// Montar las rutas de productos en la aplicación
+// Todas las rutas definidas estarán disponibles bajo /api
+app.use('/api', productoRoutes);
+
+// Ahora las rutas completas serían:
+// GET    /api/productos
+// GET    /api/productos/5
+// POST   /api/productos
+// PUT    /api/productos/5
+// DELETE /api/productos/5
+```
+
+Resumen de rutas y sus funciones:
+
+| Método | Ruta             | Controlador      | Descripción                |
+|--------|------------------|------------------|----------------------------|
+| GET    | `/productos`     | `getProductos`   | Listar todos los productos |
+| GET    | `/productos/:id` | `getProducto`    | Obtener un producto        |
+| POST   | `/productos`     | `postProducto`   | Crear nuevo producto       |
+| PUT    | `/productos/:id` | `putProducto`    | Actualizar producto        |
+| DELETE | `/productos/:id` | `deleteProducto` | Eliminar producto          |
+
+Ventajas de usar Router:
+Organiza las rutas por módulos/recursos
+Permite reutilizar configuraciones
+Facilita el mantenimiento del código
+Se pueden aplicar middlewares específicos a grupos de rutas
+Separa la configuración de rutas de la aplicación principal
+
+************************************************************************
+***********************************************************************
+middlewares/error.middleware.js
+*************************************************************************
+*************************************************************************
+// ==================== MIDDLEWARE DE MANEJO DE ERRORES ====================
+// Define un middleware personalizado para manejar errores en Express
+// Los middleware de error tienen 4 parámetros: err, req, res, next (el primero es el error)
+// Express identifica automáticamente un middleware de error por tener 4 parámetros
+
+const errorHandler = (err, req, res, next) => {
+  
+  // Imprime el mensaje del error en la consola del servidor
+  // Útil para depuración y logging de errores
+  // err.message contiene la descripción del error (ej: "El nombre es obligatorio")
+
+  console.error(err.message);
+
+  // Envía respuesta HTTP con código 400 (Bad Request - Solicitud incorrecta)
+  // El cliente envió datos inválidos o la operación no pudo completarse
+
+  res.status(400).json({
+    
+    // Envía el mensaje de error al cliente
+    // Si err.message existe, lo usa; si no, usa "Error interno" como mensaje por defecto
+    // El operador || (OR lógico) proporciona un valor fallback
+    error: err.message || "Error interno"
+    
+  });
+};
+
+// ==================== EXPORTAR MIDDLEWARE ====================
+// Exporta el manejador de errores para usarlo en la aplicación principal
+// Generalmente se registra AL FINAL de todos los middleware y rutas
+
+module.exports = errorHandler;
+
+
+Flujo de ejecución con manejo de errores:
+
+1. Cliente hace petición → 2. Ruta → 3. Controlador → 4. Servicio → 5. Repositorio
+                                                              ↓
+                                                    Si hay error (throw)
+                                                              ↓
+6. next(error) → 7. errorHandler middleware → 8. Cliente recibe error
+
+
+Ejemplo de errores que capturaría:
+
+// Error de validación (desde Producto.validar())
+throw new Error("El nombre es obligatorio");
+// Cliente recibe: { "error": "El nombre es obligatorio" }
+
+// Error de base de datos (producto no existe)
+throw new Error("Producto no encontrado");
+// Cliente recibe: { "error": "Producto no encontrado" }
+
+// Error sin mensaje específico
+throw new Error();
+// Cliente recibe: { "error": "Error interno" }
+
+
+Características importantes del middleware de error:**
+
+| Característica   | Descripción                                                          |
+|------------------|----------------------------------------------------------------------|
+| 4 parámetros     | `err`, `req`, `res`, `next` - Lo identifica como middleware de error |
+| Ubicación        | Siempre después de todos los `app.use()` y rutas                     |
+| Propósito        | Centralizar el manejo de errores en un solo lugar                    |
+| Código HTTP      | 400 (Bad Request) - Puede cambiarse según el tipo de error           |
+| Logging          | `console.error()` para depurar en el servidor                        |
+
+Mejora posible (más completa):
+
+const errorHandler = (err, req, res, next) => {
+  console.error(err.stack); // Muestra toda la pila del error
+  
+  // Diferentes códigos según el tipo de error
+  if (err.message.includes("no encontrado")) {
+    return res.status(404).json({ error: err.message });
+  }
+  
+  if (err.message.includes("obligatorio") || err.message.includes("mayor a 0")) {
+    return res.status(400).json({ error: err.message });
+  }
+  
+  // Error genérico del servidor
+  res.status(500).json({ error: "Error interno del servidor" });
+};
+
+
+**********************************************************************************
+*********************************************************************************
+app.js
+********************************************************************************
+*******************************************************************************
+Aquí tienes el comentario línea por línea del código:
+
+// ==================== IMPORTAR DEPENDENCIAS ====================
+// Importa Express - framework web para Node.js
+// Permite crear el servidor, manejar rutas, middlewares, etc.
+const express = require('express');
+
+// Importa CORS (Cross-Origin Resource Sharing)
+// Permite que el servidor acepte peticiones desde dominios diferentes
+// Necesario para APIs que serán consumidas desde navegadores (frontend separado)
+const cors = require('cors');
+
+// ==================== CREAR APLICACIÓN EXPRESS ====================
+// Crea la instancia de la aplicación Express
+// app contiene todos los métodos para configurar el servidor
+const app = express();
+
+// ==================== MIDDLEWARES GLOBALES ====================
+
+// Habilita CORS para todas las rutas
+// Permite peticiones desde cualquier origen (frontend en otro puerto/dominio)
+// Sin esto, el navegador bloquearía las peticiones por seguridad
+app.use(cors());
+
+// Middleware para parsear JSON automáticamente
+// Convierte el body de las peticiones con Content-Type: application/json
+// Los datos JSON se convierten en objeto JavaScript disponible en req.body
+// Ejemplo: Si el cliente envía {"nombre": "Laptop"}, req.body.nombre = "Laptop"
+app.use(express.json());
+
+// ==================== REGISTRAR RUTAS ====================
+// Importa las rutas de productos desde el archivo de rutas
+const productoRoutes = require('./routes/producto.routes');
+
+// Monta las rutas de productos bajo el prefijo '/api'
+// Todas las rutas definidas en productoRoutes ahora estarán disponibles bajo /api
+// Ejemplo: 
+//   GET /api/productos
+//   POST /api/productos
+//   PUT /api/productos/:id
+//   DELETE /api/productos/:id
+app.use('/api', productoRoutes);
+
+// ==================== MIDDLEWARE DE ERRORES ====================
+// Importa el middleware manejador de errores
+const errorHandler = require('./middlewares/error.middleware');
+
+// Registra el middleware de manejo de errores
+// IMPORTANTE: Siempre debe ir DESPUÉS de todas las rutas y middlewares
+// Express lo identifica por tener 4 parámetros (err, req, res, next)
+// Captura cualquier error que ocurra en las rutas y lo procesa
+app.use(errorHandler);
+
+// ==================== EXPORTAR APLICACIÓN ====================
+// Exporta la app configurada para ser usada en el archivo principal (server.js)
+// Esto permite separar la configuración de la inicialización del servidor
+module.exports = app;
+
+FLUJO:
+Cliente (Frontend)
+    │
+    │ POST http://localhost:3000/api/productos
+    │ Content-Type: application/json
+    │ Body: {"nombre": "Mouse", "precio": 25}
+    ↓
+app.js
+    │
+    ├─→ cors() - Acepta la petición de origen externo
+    │
+    ├─→ express.json() - Parsea el body a req.body
+    │
+    ├─→ /api/productos - Encuentra la ruta POST
+    │       ↓
+    │   producto.routes.js → controller.postProducto
+    │       ↓
+    │   service.crearProducto → repository.create
+    │       ↓
+    │   DB guarda el producto
+    │       ↓
+    │   Respuesta vuelve al cliente
+    │
+    └─→ errorHandler - Solo se ejecuta si hubo error
+
+Resumen de middlewares configurados:
+
+| Middleware       | Orden       | Función                         |
+|------------------|-------------|---------------------------------|
+| `cors()`         | 1º          | Permite peticiones cross-origin |
+| `express.json()` | 2º          | Parsea JSON del body            |
+| `productoRoutes` | 3º          | Maneja rutas de productos       |
+| `errorHandler`   | 4º (último) | Captura y maneja errores        |
+
+Ventajas de esta estructura:
+Separación de concerns: app.js configura, server.js arranca
+Fácil testing: Se puede probar app sin levantar servidor
+Escalable: Fácil agregar más rutas y middlewares
+Mantenible: Código organizado y claro
+
+***************************************************
+***************************************************
+servidor.js (IMPORTANTE)
+***************************************************
+***************************************************
+
+const app = require('./src/app');
+
+const PORT = 3000;
+
+app.listen(PORT, () => {
+  console.log(`🚀 Servidor en http://localhost:${PORT}`);
+});
+
+*********************************************************
+* ***************************************************** *
+* *           TABLA CREADA EN LA BD                   * *
+* ***************************************************** *
+*********************************************************
+CREATE DATABASE tienda;
+
+\c tienda
+
+CREATE TABLE productos (
+  id SERIAL PRIMARY KEY,
+  nombre VARCHAR(100) NOT NULL,
+  precio NUMERIC NOT NULL,
+  imagen TEXT
+);
