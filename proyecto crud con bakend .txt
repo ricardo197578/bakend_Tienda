@@ -675,3 +675,53 @@ CREATE TABLE productos (
   precio NUMERIC NOT NULL,
   imagen TEXT
 );
+
+INSERT INTO productos (nombre, precio, imagen) VALUES 
+('Laptop Gamer', 1200.50, 'https://ejemplo.com'),
+('Mouse Óptico', 25.00, 'https://ejemplo.com'),
+('Teclado Mecánico', 75.99, 'https://ejemplo.com'),
+('Monitor 4K', 350.00, 'https://ejemplo.com');
+
+
+**********************************************************************************************
+**********************************************************************************************
+1ra modificacion : Cambios aplicados:
+- Actualicé src/config/database.js para leer DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME desde process.env.
+- Reemplacé la prueba pool.connect() por pool.query('SELECT 1') para validar conexión sin dejar cliente abierto.
+- Actualicé servidor.js para usar PORT desde variables de entorno con fallback a 3000.
+- Creé \.env.example con todas las variables necesarias.
+- Creé \.gitignore con .env y node_modules/ para evitar subir secretos y dependencias.
+Archivos tocados:
+- src/config/database.js
+- servidor.js
+- .env.example
+- .gitignore
+Paso a paso de lo que implementé (para tu documentación)  
+1. Externalicé configuración de DB
+   - Antes: usuario/host/password/database/port estaban hardcodeados.
+   - Ahora: se cargan desde entorno con require('dotenv').config() y process.env.
+2. Definí valores por defecto seguros
+   - DB_HOST fallback: localhost
+   - DB_PORT fallback: 5432
+   - DB_USER fallback: postgres
+   - DB_NAME fallback: tienda
+   - DB_PASSWORD queda por variable (sin hardcodear).
+3. Mejoré el chequeo de conexión
+   - Reemplacé pool.connect() por pool.query('SELECT 1').
+   - Esto prueba la conexión inicial sin mantener un cliente “tomado”.
+4. Configuré puerto del servidor por entorno
+   - En servidor.js, PORT ahora sale de process.env.PORT con fallback 3000.
+5. Agregué plantilla de entorno
+   - .env.example incluye:
+     - DB_HOST
+     - DB_PORT
+     - DB_USER
+     - DB_PASSWORD
+     - DB_NAME
+     - PORT
+6. Aseguré que no se suban secretos
+   - Añadí .env a .gitignore.
+Siguiente paso recomendado:
+1. Crear tu .env real copiando .env.example y completando DB_PASSWORD.
+2. Ejecutar npm run dev y validar que aparezca “Conectado a PostgreSQL”.
+
